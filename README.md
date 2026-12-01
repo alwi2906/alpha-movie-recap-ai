@@ -1,26 +1,27 @@
 # ALPHA MOVIE RECAP AI
 
-Flutter Android app for shortening a user-provided movie file into a recap video.
+Flutter Android app for turning a user-provided movie file into a shorter recap video.
 
-## Current movie-processing flow
+## Movie recap pipeline
 
 1. Select a video file stored on the Android device.
-2. FFmpeg scans the source for visual scene changes.
-3. The app samples detected cut points and extracts short clips from the original movie, retaining the source audio where available.
-4. FFmpeg joins the selected clips into an MP4 recap that can be shared from the device.
+2. FFmpeg detects scene changes and extracts a set of representative frames across the movie.
+3. Gemini Flash analyzes those frames and ranks the most important moments for a recap.
+4. FFmpeg cuts the selected moments from the original movie, retains source audio where available, and joins the clips into an MP4.
+5. Share the exported MP4 from the device.
 
-The movie file is processed locally. The app does not download movies from third-party sites.
+The original movie is processed locally for scene detection and editing. Only sampled still frames are sent to Firebase AI Logic / Gemini for scene ranking. Configure Firebase AI Logic and App Check in the app before using AI ranking. Model usage may be subject to Google AI quotas or charges depending on the Firebase/Google AI account; do not enable paid billing without reviewing costs.
 
 ## Current limitations
 
-- Scene selection currently uses FFmpeg scene-change detection and even sampling, not semantic AI understanding of plot importance.
-- The AI plot-understanding and best-scene ranking stage is not implemented yet.
-- Clip duration is currently fixed at five seconds per selected scene; the duration selector determines the target clip count.
-- This is an initial working editing pipeline, not a final intelligent recap system. Test with a short MP4 first; large movie files require sufficient device storage and processing time.
+- AI ranks sampled frames, not every frame or the complete soundtrack; it can miss plot details that are not visible in sampled images.
+- Output duration is approximate because the editor uses a fixed number of selected scenes and distributes the target duration across those clips.
+- Test with a short MP4 first. Long source videos need device storage and processing time.
+- The app does not download films from third-party sites. Use video files you are authorized to edit.
 
-## Optional script tools
+## Optional text tools
 
-The existing Gemini script generator remains available for text-based recap drafting. It is separate from the local movie trimming pipeline.
+The Gemini script generator remains available as a separate text-based feature.
 
 ## Build
 
