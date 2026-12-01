@@ -86,7 +86,7 @@ class _HomePageState extends State<HomePage> {
     _tts.setCompletionHandler(() {
       if (mounted) setState(() => _speaking = false);
     });
-    _tts.setCancelHandler((_) {
+    _tts.setCancelHandler(() {
       if (mounted) setState(() => _speaking = false);
     });
     _tts.setErrorHandler((_) {
@@ -314,7 +314,7 @@ Make a new visual interpretation only.
       if (images.isEmpty) {
         throw Exception('Model gambar tidak mengembalikan gambar. Periksa akses model dan kuota Gemini.');
       }
-      if (mounted) setState(() => _visualBytes = images.first.data);
+      if (mounted) setState(() => _visualBytes = images.first.bytes);
     } catch (e) {
       if (mounted) {
         setState(() => _error = 'Pembuatan visual gagal: ${e.toString().replaceFirst('Exception: ', '')}');
