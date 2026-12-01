@@ -103,6 +103,7 @@ class _HomePageState extends State<HomePage> {
   String _duration = '5 menit';
   String? _script;
   List<RecapScene> _scenes = [];
+  List<Uint8List?> _sceneImages = [];
   Uint8List? _visualBytes;
   String? _error;
   bool _busy = false;
@@ -418,6 +419,87 @@ $script
     }
   }
 
+
+  Future<void> _generateSceneVisuals() async {
+    if (_scenes.isEmpty) {
+      setState(() => _error = 'Buat storyboard terlebih dahulu.');
+      return;
+    }
+    setState(() { _busy = true; _error = null; _sceneImages = List<Uint8List?>.filled(_scenes.length, null); });
+    try {
+      await _connectFirebase();
+      final model = FirebaseAI.googleAI().generativeModel(
+        model: 'gemini-nano-banana-2.1',
+        generationConfig: GenerationConfig(responseModalities: [ResponseModalities.text, ResponseModalities.image]),
+      );
+      for (var i = 0; i < _scenes.length; i++) {
+        final scene = _scenes[i];
+        final prompt = 'Create an original cinematic CGI 3D illustration, landscape 16:9. '
+            'Scene: ${scene.title}. Visual direction: ${scene.visualPrompt}. '
+            'Keep fictional characters and visual style consistent. Do not depict real actors, copyrighted characters, film frames, logos, or posters.';
+        final response = await model.generateContent([Content.text(prompt)]);
+        final images = response.inlineDataParts;
+        if (images.isEmpty) throw Exception('AI tidak menghasilkan gambar untuk adegan ${scene.number}.');
+        if (mounted) setState(() => _sceneImages[i] = images.first.bytes);
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Visual adegan gagal: ${e.toString().replaceFirst('Exception: ', '')}');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _exportMultiSceneMp4() async {
+    if (_scenes.isEmpty || _sceneImages.length != _scenes.length || _sceneImages.any((image) => image == null)) {
+      setState(() => _error = 'Buat storyboard dan seluruh visual adegan terlebih dahulu.');
+      return;
+    }
+    setState(() { _busy = true; _error = null; _exportedVideoPath = null; });
+    try {
+      final docs = await getApplicationDocumentsDirectory();
+      final dir = Directory('${docs.path}/alpha_movie_recap');
+      await dir.create(recursive: true);
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final concatFile = File('${dir.path}/concat_$stamp.txt');
+      final segments = <File>[];
+      for (var i = 0; i < _scenes.length; i++) {
+        final scene = _scenes[i];
+        final imageFile = File('${dir.path}/scene_${stamp}_$i.png');
+        final audioFile = File('${dir.path}/scene_${stamp}_$i.wav');
+        final segmentFile = File('${dir.path}/segment_${stamp}_$i.mp4');
+        await imageFile.writeAsBytes(_sceneImages[i]!, flush: true);
+        final narration = scene.narration.replaceAll(RegExp(r'[#*_>\\[\\]()]+'), ' ').replaceAll(RegExp(r'\\s+'), ' ').trim();
+        await _tts.setLanguage('id-ID');
+        await _tts.setSpeechRate(0.48);
+        await _tts.setPitch(1.0);
+        await _tts.synthesizeToFile(narration, audioFile.path, true);
+        if (!await audioFile.exists() || await audioFile.length() < 44) throw Exception('Audio adegan ${scene.number} gagal dibuat.');
+        final command = '-y -loop 1 -framerate 30 -i "${imageFile.path}" -i "${audioFile.path}" '
+            '-vf "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,zoompan=z=min(zoom+0.00035\\,1.08):d=1:s=1280x720:fps=30,format=yuv420p" '
+            '-c:v mpeg4 -q:v 4 -c:a aac -b:a 128k -shortest -movflags +faststart "${segmentFile.path}"';
+        final session = await FFmpegKit.execute(command);
+        final code = await session.getReturnCode();
+        if (!ReturnCode.isSuccess(code) || !await segmentFile.exists() || await segmentFile.length() == 0) {
+          throw Exception('Render adegan ${scene.number} gagal.');
+        }
+        segments.add(segmentFile);
+      }
+      await concatFile.writeAsString(segments.map((file) => "file '${file.path}'").join('\\n'), flush: true);
+      final outputFile = File('${dir.path}/ALPHA_RECAP_$stamp.mp4');
+      final merge = await FFmpegKit.execute('-y -f concat -safe 0 -i "${concatFile.path}" -c copy -movflags +faststart "${outputFile.path}"');
+      final mergeCode = await merge.getReturnCode();
+      if (!ReturnCode.isSuccess(mergeCode) || !await outputFile.exists() || await outputFile.length() == 0) throw Exception('Penggabungan adegan menjadi MP4 gagal.');
+      if (!mounted) return;
+      setState(() => _exportedVideoPath = outputFile.path);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Video multi-adegan berhasil dibuat.')));
+      await _shareExportedVideo();
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Ekspor multi-adegan gagal: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _playNarration() async {
     final text = _script;
     if (text == null || text.trim().isEmpty) return;
@@ -712,6 +794,44 @@ Ketentuan:
                     ),
                   ],
                 ),
+
+                const SizedBox(height: 12),
+                FilledButton.tonalIcon(
+                  onPressed: _busy ? null : _createStoryboard,
+                  icon: const Icon(Icons.view_timeline_outlined),
+                  label: const Text('BUAT STORYBOARD 6–10 ADEGAN'),
+                ),
+                if (_scenes.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text('STORYBOARD (${_scenes.length} ADEGAN)', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  ..._scenes.asMap().entries.map((entry) => Card(
+                    child: ListTile(
+                      leading: CircleAvatar(child: Text('${entry.key + 1}')),
+                      title: Text(entry.value.title),
+                      subtitle: Text(entry.value.narration, maxLines: 3, overflow: TextOverflow.ellipsis),
+                    ),
+                  )),
+                  FilledButton.tonalIcon(
+                    onPressed: _busy ? null : _generateSceneVisuals,
+                    icon: const Icon(Icons.auto_awesome),
+                    label: const Text('BUAT VISUAL CGI UNTUK SEMUA ADEGAN'),
+                  ),
+                  if (_sceneImages.isNotEmpty)
+                    Text('${_sceneImages.where((image) => image != null).length}/${_scenes.length} visual selesai'),
+                  if (_sceneImages.any((image) => image != null))
+                    SizedBox(height: 150, child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: _sceneImages.whereType<Uint8List>().map((bytes) => Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(bytes, width: 220, fit: BoxFit.cover)),
+                      )).toList(),
+                    )),
+                  FilledButton.icon(
+                    onPressed: _busy ? null : _exportMultiSceneMp4,
+                    icon: const Icon(Icons.movie_creation_outlined),
+                    label: const Text('RENDER VIDEO MULTI-ADEGAN MP4'),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 FilledButton.tonalIcon(
                   onPressed: _busy ? null : _generateOriginalVisual,
