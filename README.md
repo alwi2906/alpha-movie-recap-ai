@@ -5,6 +5,8 @@ Flutter Android app for creating original movie-recap scripts with Gemini throug
 ## Current functionality
 
 - Indonesian movie recap script generator.
+- Android text-to-speech narration and MP4 export prototype using FFmpeg.
+- Original CGI visual generation through Gemini Nano Banana 2.1 (requires Firebase Blaze billing).
 - User-provided movie title, synopsis, and target duration.
 - Direct Gemini access through the Firebase AI Logic Flutter SDK.
 - Firebase configuration is entered in the app and stored locally on the device.
@@ -35,4 +37,4 @@ Open the repository's **Actions** tab. When a run succeeds, download the artifac
 
 ## Current limitations
 
-This version generates the recap script only. Original image generation, narration, and MP4 rendering are future development stages. It does not download movie files or reproduce copyrighted film footage.
+The first MP4 renderer currently combines one generated or supplied still image with Android text-to-speech narration and a slow zoom effect. It is not yet a full multi-scene film recap: storyboard generation, multiple scene visuals, transitions, captions, and end-to-end device testing remain in development. Gemini Nano Banana image generation requires the Firebase Blaze pay-as-you-go plan and may incur charges; do not enable billing unless you accept those costs. Android text-to-speech and local FFmpeg rendering are designed to run on-device. The app does not download movie files or reproduce copyrighted film footage.
