@@ -29,7 +29,7 @@ jobs:
           cache: true
 
       - name: Generate Android platform
-        run: flutter create --platforms=android --project-name=alpha_movie_recap_ai .
+        run: flutter create --platforms=android --project-name=alpha_movie_recap_ai --org=com.alphacgiai .
 
       - name: Install dependencies
         run: flutter pub get
