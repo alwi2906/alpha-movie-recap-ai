@@ -37,6 +37,9 @@ jobs:
           from pathlib import Path
           path = Path('android/app/src/main/AndroidManifest.xml')
           content = path.read_text()
+          if 'android.permission.INTERNET' not in content:
+              end = content.find('>')
+              content = content[:end + 1] + '\n    <uses-permission android:name="android.permission.INTERNET" />' + content[end + 1:]
           if 'android.intent.action.TTS_SERVICE' not in content:
               end = content.find('>')
               if end < 0:
