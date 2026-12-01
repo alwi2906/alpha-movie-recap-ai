@@ -1,40 +1,27 @@
 # ALPHA MOVIE RECAP AI
 
-Flutter Android app for creating original movie-recap scripts with Gemini through Firebase AI Logic.
+Flutter Android app for shortening a user-provided movie file into a recap video.
 
-## Current functionality
+## Current movie-processing flow
 
-- Indonesian movie recap script generator.
-- Android text-to-speech narration and MP4 export prototype using FFmpeg.
-- Original CGI visual generation through Gemini Nano Banana 2.1 (requires Firebase Blaze billing).
-- User-provided movie title, synopsis, and target duration.
-- Direct Gemini access through the Firebase AI Logic Flutter SDK.
-- Firebase configuration is entered in the app and stored locally on the device.
-- Firebase App Check debug-token support for private testing.
+1. Select a video file stored on the Android device.
+2. FFmpeg scans the source for visual scene changes.
+3. The app samples detected cut points and extracts short clips from the original movie, retaining the source audio where available.
+4. FFmpeg joins the selected clips into an MP4 recap that can be shared from the device.
 
-## Firebase setup
-
-1. Create a Firebase project at https://console.firebase.google.com/.
-2. In the Firebase console, open **AI > AI Logic** and select **Get started**.
-3. Choose **Gemini Developer API** for the no-cost getting-started option. Follow the guided setup to enable Firebase AI Logic.
-4. Register an Android app with this package name:
-
-   `com.alphacgiai.alpha_movie_recap_ai`
-
-5. The registered Firebase Android app configuration is prefilled in the app (API key, App ID, Project ID, and Messaging Sender ID).
-6. In **App Check > Apps**, open the Android app's debug-token management.
-7. In ALPHA MOVIE RECAP AI, open Settings, generate an App Check debug token, copy it, and register it in Firebase Console.
-8. Save the registered debug token in the app settings.
-9. Generate a recap script.
-
-The app uses the Gemini Flash model configured in `lib/main.dart` through Firebase AI Logic. The Firebase configuration is not a Gemini API key. Do not commit App Check debug tokens or other secrets to the repository. Debug tokens are for private testing only; before public distribution, switch to Play Integrity App Check and remove debug-token support.
-
-## Build Android APK
-
-GitHub Actions workflow: **Build ALPHA MOVIE RECAP AI APK**.
-
-Open the repository's **Actions** tab. When a run succeeds, download the artifact named `alpha-movie-recap-ai-apk`.
+The movie file is processed locally. The app does not download movies from third-party sites.
 
 ## Current limitations
 
-The first MP4 renderer currently combines one generated or supplied still image with Android text-to-speech narration and a slow zoom effect. It is not yet a full multi-scene film recap: storyboard generation, multiple scene visuals, transitions, captions, and end-to-end device testing remain in development. Gemini Nano Banana image generation requires the Firebase Blaze pay-as-you-go plan and may incur charges; do not enable billing unless you accept those costs. Android text-to-speech and local FFmpeg rendering are designed to run on-device. The app does not download movie files or reproduce copyrighted film footage.
+- Scene selection currently uses FFmpeg scene-change detection and even sampling, not semantic AI understanding of plot importance.
+- The AI plot-understanding and best-scene ranking stage is not implemented yet.
+- Clip duration is currently fixed at five seconds per selected scene; the duration selector determines the target clip count.
+- This is an initial working editing pipeline, not a final intelligent recap system. Test with a short MP4 first; large movie files require sufficient device storage and processing time.
+
+## Optional script tools
+
+The existing Gemini script generator remains available for text-based recap drafting. It is separate from the local movie trimming pipeline.
+
+## Build
+
+GitHub Actions workflow: Build ALPHA MOVIE RECAP AI APK. Download the alpha-movie-recap-ai-apk artifact after a successful run.
