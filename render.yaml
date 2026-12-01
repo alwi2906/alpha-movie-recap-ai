@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: alpha-movie-recap-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerContext: ./server
+    dockerfilePath: ./server/Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
