@@ -102,6 +102,7 @@ class _HomePageState extends State<HomePage> {
 
   String _duration = '5 menit';
   String? _script;
+  List<RecapScene> _scenes = [];
   Uint8List? _visualBytes;
   String? _error;
   bool _busy = false;
