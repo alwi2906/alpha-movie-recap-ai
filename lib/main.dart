@@ -335,7 +335,7 @@ Make a new visual interpretation only.
       await _tts.awaitSpeakCompletion(true);
       final plainText = text
           .replaceAll(RegExp(r'[#*_>\[\]()]'), ' ')
-          .replaceAll(RegExp(r'\\s+'), ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
           .trim();
       if (mounted) setState(() => _speaking = true);
       final result = await _tts.speak(plainText);
