@@ -65,12 +65,12 @@ jobs:
       - name: Locate generated APK
         run: |
           echo "APK files generated:"
-          find android/app/build/outputs -type f -name "*.apk" -print
-          test -n "$(find android/app/build/outputs -type f -name '*.apk' -print -quit)"
+          find . -type f -name "*.apk" -not -path "./.git/*" -print
+          test -n "$(find . -type f -name '*.apk' -not -path './.git/*' -print -quit)"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: alpha-movie-recap-ai-apk
-          path: android/app/build/outputs/**/*.apk
+          path: "**/*.apk"
           if-no-files-found: error
