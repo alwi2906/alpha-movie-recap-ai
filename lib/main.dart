@@ -468,7 +468,7 @@ $script
         final audioFile = File('${dir.path}/scene_${stamp}_$i.wav');
         final segmentFile = File('${dir.path}/segment_${stamp}_$i.mp4');
         await imageFile.writeAsBytes(_sceneImages[i]!, flush: true);
-        final narration = scene.narration.replaceAll(RegExp(r'[#*_>\\[\\]()]+'), ' ').replaceAll(RegExp(r'\\s+'), ' ').trim();
+        final narration = scene.narration.replaceAll(RegExp(r'[#*_>\[\]()]+'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
         await _tts.setLanguage('id-ID');
         await _tts.setSpeechRate(0.48);
         await _tts.setPitch(1.0);
@@ -484,7 +484,7 @@ $script
         }
         segments.add(segmentFile);
       }
-      await concatFile.writeAsString(segments.map((file) => "file '${file.path}'").join('\\n'), flush: true);
+      await concatFile.writeAsString(segments.map((file) => "file '${file.path}'").join('\n'), flush: true);
       final outputFile = File('${dir.path}/ALPHA_RECAP_$stamp.mp4');
       final merge = await FFmpegKit.execute('-y -f concat -safe 0 -i "${concatFile.path}" -c copy -movflags +faststart "${outputFile.path}"');
       final mergeCode = await merge.getReturnCode();
