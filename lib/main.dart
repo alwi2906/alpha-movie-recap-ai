@@ -381,8 +381,12 @@ $script
       final response = await model.generateContent([Content.text(prompt)]);
       var raw = response.text?.trim() ?? '';
       if (raw.startsWith('```')) {
-        raw = raw.replaceFirst(RegExp(r'^\```(?:json)?\s*'), '');
-        raw = raw.replaceFirst(RegExp(r'\s*\```$'), '');
+        final firstLine = raw.indexOf('\n');
+        if (firstLine >= 0) raw = raw.substring(firstLine + 1);
+        final trimmed = raw.trimRight();
+        if (trimmed.endsWith('```')) {
+          raw = trimmed.substring(0, trimmed.length - 3).trim();
+        }
       }
       final start = raw.indexOf('{');
       final end = raw.lastIndexOf('}');
