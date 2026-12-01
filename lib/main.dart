@@ -430,7 +430,13 @@ $script
       await _connectFirebase();
       final model = FirebaseAI.googleAI().generativeModel(
         model: 'gemini-nano-banana-2.1',
-        generationConfig: GenerationConfig(responseModalities: [ResponseModalities.text, ResponseModalities.image]),
+        generationConfig: GenerationConfig(
+          responseModalities: [ResponseModalities.image],
+          imageConfig: ImageConfig(
+            aspectRatio: ImageAspectRatio.landscape16x9,
+            imageSize: ImageSize.size1K,
+          ),
+        ),
       );
       for (var i = 0; i < _scenes.length; i++) {
         final scene = _scenes[i];
@@ -883,15 +889,15 @@ Ketentuan:
               ),
               const ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.radio_button_unchecked),
+                leading: Icon(Icons.check_circle_outline),
                 title: Text('Original CGI Visual Generator'),
-                subtitle: Text('Gemini Nano Banana 2.1; perlu Firebase Blaze untuk gambar'),
+                subtitle: Text('Generator per adegan 16:9; Nano Banana memerlukan Firebase Blaze'),
               ),
               const ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.radio_button_unchecked),
-                title: Text('MP4 Renderer Prototype'),
-                subtitle: Text('Satu visual + narasi TTS; multi-scene masih dikembangkan'),
+                leading: Icon(Icons.check_circle_outline),
+                title: Text('Multi-scene MP4 Renderer'),
+                subtitle: Text('Menggabungkan visual adegan dengan gerak kamera; animasi karakter dan musik belum tersedia'),
               ),
             ],
           ),
