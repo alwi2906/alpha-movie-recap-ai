@@ -92,6 +92,8 @@ class _HomePageState extends State<HomePage> {
   static const String _firebaseSenderId = '258326297720';
 
   final _title = TextEditingController();
+  final _videoUrlController = TextEditingController();
+  final _apiBaseUrlController = TextEditingController(text: const String.fromEnvironment('ALPHA_RECAP_API_URL'));
   final _notes = TextEditingController();
   final _apiKey = TextEditingController();
   final _appId = TextEditingController();
@@ -150,6 +152,8 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _title.dispose();
+    _videoUrlController.dispose();
+    _apiBaseUrlController.dispose();
     _notes.dispose();
     _apiKey.dispose();
     _appId.dispose();
@@ -643,7 +647,10 @@ $script
     }
   }
 
-  Future<void> _playNarration() async {
+
+  Future<void> _processVideoLink() async {
+    final videoUrl = _videoUrlController.text.trim();
+    final baseUrl = _apiBaseUrlController.text.trim().replaceAll(RegExp(r'/+
     final text = _script;
     if (text == null || text.trim().isEmpty) return;
     try {
@@ -995,6 +1002,342 @@ Ketentuan:
                 leading: Icon(Icons.check_circle_outline),
                 title: Text('Original Movie Clip Editor'),
                 subtitle: Text('FFmpeg memotong dan menggabungkan klip asli menjadi MP4'),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+), '');
+    if (videoUrl.isEmpty || !(videoUrl.startsWith('https://') || videoUrl.startsWith('http://'))) {
+      setState(() => _error = 'Masukkan link video yang valid (https:// atau http://).');
+      return;
+    }
+    if (baseUrl.isEmpty) {
+      setState(() => _error = 'Server AI belum disambungkan. Backend perlu dideploy terlebih dahulu.');
+      return;
+    }
+    setState(() { _busy = true; _error = null; _exportedVideoPath = null; });
+    HttpClient? client;
+    try {
+      client = HttpClient()..connectionTimeout = const Duration(seconds: 30);
+      final request = await client.postUrl(Uri.parse('$baseUrl/api/recap/from-url'));
+      request.headers.contentType = ContentType.json;
+      request.write(jsonEncode({
+        'video_url': videoUrl,
+        'duration_minutes': int.tryParse(_duration.split(' ').first) ?? 5,
+      }));
+      final response = await request.close().timeout(const Duration(minutes: 45));
+      final bytes = await consolidateHttpClientResponseBytes(response).timeout(const Duration(minutes: 45));
+      if (response.statusCode != 200) {
+        String detail = 'Server gagal memproses link video (HTTP ${response.statusCode}).';
+        try {
+          final data = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+          detail = (data['detail'] ?? detail).toString();
+        } catch (_) {}
+        throw Exception(detail);
+      }
+      if (bytes.length < 1024) throw Exception('File recap yang diterima tidak valid.');
+      final docs = await getApplicationDocumentsDirectory();
+      final dir = Directory('${docs.path}/alpha_movie_recap');
+      await dir.create(recursive: true);
+      final output = File('${dir.path}/ALPHA_MOVIE_RECAP_${DateTime.now().millisecondsSinceEpoch}.mp4');
+      await output.writeAsBytes(bytes, flush: true);
+      if (!mounted) return;
+      setState(() => _exportedVideoPath = output.path);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Video recap MP4 berhasil dibuat.')),
+      );
+      await _shareExportedVideo();
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Recap gagal: ${e.toString().replaceFirst('Exception: ', '')}');
+    } finally {
+      client?.close(force: true);
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _playNarration() async {
+    final text = _script;
+    if (text == null || text.trim().isEmpty) return;
+    try {
+      await _tts.stop();
+      await _tts.setLanguage('id-ID');
+      await _tts.setSpeechRate(0.48);
+      await _tts.setPitch(1.0);
+      await _tts.awaitSpeakCompletion(true);
+      final plainText = text
+          .replaceAll(RegExp(r'[#*_>\[\]()]'), ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+      if (mounted) setState(() => _speaking = true);
+      final result = await _tts.speak(plainText);
+      if (result != 1 && mounted) {
+        setState(() => _speaking = false);
+        throw Exception('Mesin suara Android tidak dapat memulai narasi.');
+      }
+      if (mounted) setState(() => _speaking = false);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _speaking = false;
+          _error = 'Suara narasi gagal: $e';
+        });
+      }
+    }
+  }
+
+  Future<void> _stopNarration() async {
+    await _tts.stop();
+    if (mounted) setState(() => _speaking = false);
+  }
+
+  Future<void> _exportMp4() async {
+    if (_script == null || _script!.trim().isEmpty) {
+      setState(() => _error = 'Buat naskah recap terlebih dahulu.');
+      return;
+    }
+    if (_visualBytes == null || _visualBytes!.isEmpty) {
+      setState(() => _error = 'Buat visual CGI orisinal terlebih dahulu.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+      _exportedVideoPath = null;
+    });
+    try {
+      final docs = await getApplicationDocumentsDirectory();
+      final dir = Directory('${docs.path}/alpha_movie_recap');
+      await dir.create(recursive: true);
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final imageFile = File('${dir.path}/recap_${stamp}.png');
+      final audioFile = File('${dir.path}/narration_${stamp}.wav');
+      final outputFile = File('${dir.path}/ALPHA_RECAP_${stamp}.mp4');
+      await imageFile.writeAsBytes(_visualBytes!, flush: true);
+      final plain = _script!
+          .replaceAll(RegExp(r'[#*_>\[\]()]+'), ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+      await _tts.setLanguage('id-ID');
+      await _tts.setSpeechRate(0.48);
+      await _tts.setPitch(1.0);
+      await _tts.synthesizeToFile(plain, audioFile.path, true);
+      if (!await audioFile.exists() || await audioFile.length() < 44) {
+        throw Exception('Suara Bahasa Indonesia belum tersedia atau gagal dibuat.');
+      }
+      final imagePath = '"${imageFile.path}"';
+      final audioPath = '"${audioFile.path}"';
+      final videoPath = '"${outputFile.path}"';
+      final command = '-y -loop 1 -framerate 30 -i $imagePath -i $audioPath '
+          '-vf "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,'
+          'zoompan=z=min(zoom+0.0004\\,1.08):d=1:s=1280x720:fps=30,format=yuv420p" '
+          '-c:v mpeg4 -q:v 4 -c:a aac -b:a 128k -shortest -movflags +faststart $videoPath';
+      final session = await FFmpegKit.execute(command);
+      final code = await session.getReturnCode();
+      if (!ReturnCode.isSuccess(code) ||
+          !await outputFile.exists() ||
+          await outputFile.length() == 0) {
+        throw Exception('FFmpeg tidak berhasil membuat video MP4.');
+      }
+      if (!mounted) return;
+      setState(() => _exportedVideoPath = outputFile.path);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Video MP4 berhasil dibuat.')),
+      );
+      await _shareExportedVideo();
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = 'Ekspor MP4 gagal: $e');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _shareExportedVideo() async {
+    final path = _exportedVideoPath;
+    if (path == null || !await File(path).exists()) return;
+    await SharePlus.instance.share(
+      ShareParams(
+        title: 'ALPHA MOVIE RECAP AI',
+        text: 'Video recap dibuat dengan ALPHA MOVIE RECAP AI.',
+        files: [XFile(path, mimeType: 'video/mp4')],
+      ),
+    );
+  }
+
+  Future<void> _createRecap() async {
+    final title = _title.text.trim();
+    if (title.isEmpty) {
+      setState(() => _error = 'Masukkan judul film terlebih dahulu.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+      _script = null;
+      _visualBytes = null;
+    });
+    try {
+      await _connectFirebase();
+      final model =
+          FirebaseAI.googleAI(useLimitedUseAppCheckTokens: true)
+              .generativeModel(model: 'gemini-3.8-flash');
+      final notes = _notes.text.trim().isEmpty
+          ? 'Belum ada sinopsis. Jangan mengarang detail plot spesifik yang tidak dapat dipastikan dari informasi yang diberikan.'
+          : _notes.text.trim();
+      final prompt = '''
+Kamu adalah penulis naskah recap film profesional.
+Buat naskah recap orisinal dalam Bahasa Indonesia untuk video berdurasi $_duration.
+
+Judul film: $title
+Sinopsis atau catatan pengguna:
+$notes
+
+Ketentuan:
+- Narasi runtut, menarik, mudah dibacakan, dan sesuai durasi.
+- Awali dengan hook, lanjutkan konteks, konflik, perkembangan, klimaks, dan penutup.
+- Jangan menyalin dialog, subtitle, atau naskah film.
+- Jangan mengarang detail plot yang tidak didukung bahan pengguna.
+- Sertakan arahan visual orisinal per bagian, bukan instruksi mengambil cuplikan film.
+- Berikan hasil dengan heading yang jelas.
+''';
+      final response = await model.generateContent([Content.text(prompt)]);
+      final result = response.text?.trim() ?? '';
+      if (result.isEmpty) throw Exception('Gemini tidak mengembalikan naskah.');
+      if (mounted) setState(() => _script = result);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(
+          title: const Text('ALPHA MOVIE RECAP AI',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        ),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(22),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(22),
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF30205F), Color(0xFF151827)],
+                  ),
+                  border: Border.all(color: const Color(0xFF514080)),
+                ),
+                child: const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.movie_creation_outlined,
+                        size: 34, color: Color(0xFFC4B5FD)),
+                    SizedBox(height: 16),
+                    Text('FILM MENJADI RECAP OTOMATIS',
+                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+                    SizedBox(height: 8),
+                    Text(
+                      'Tempel link video. AI memahami isi film, memilih cuplikan asli yang penting, lalu menyusunnya menjadi video recap MP4.',
+                      style: TextStyle(color: Color(0xFFC6C8D3)),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 26),
+              const Text('LINK FILM / VIDEO', style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _videoUrlController,
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+                decoration: const InputDecoration(
+                  hintText: 'Tempel link video di sini',
+                  prefixIcon: Icon(Icons.link),
+                ),
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                initialValue: _duration,
+                decoration: const InputDecoration(labelText: 'Durasi recap'),
+                items: ['1 menit', '3 menit', '5 menit', '10 menit'].map(
+                  (v) => DropdownMenuItem(value: v, child: Text(v)),
+                ).toList(),
+                onChanged: _busy ? null : (v) {
+                  if (v != null) setState(() => _duration = v);
+                },
+              ),
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: _busy ? null : _processVideoLink,
+                icon: _busy
+                    ? const SizedBox(width: 18, height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.movie_filter_outlined),
+                label: Text(_busy ? 'AI SEDANG MENGANALISIS FILM...' : 'BUAT VIDEO RECAP'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(56),
+                  backgroundColor: const Color(0xFF7654DB),
+                ),
+              ),
+              if (_busy) ...[
+                const SizedBox(height: 14),
+                const LinearProgressIndicator(),
+                const SizedBox(height: 8),
+                const Text('Mengambil video, memahami cerita, memilih adegan, dan merender MP4. Proses dapat memerlukan waktu.',
+                  style: TextStyle(color: Color(0xFFB7B9C8), fontSize: 12)),
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: 14),
+                Text(_error!, style: const TextStyle(color: Color(0xFFFFB9B9))),
+              ],
+              if (_exportedVideoPath != null) ...[
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _shareExportedVideo,
+                  icon: const Icon(Icons.share),
+                  label: const Text('BAGIKAN VIDEO RECAP MP4'),
+                ),
+              ],
+              const SizedBox(height: 28),
+              const Divider(color: Color(0xFF292E42)),
+              const Text('ALUR PEMROSESAN AI', style: TextStyle(fontWeight: FontWeight.bold)),
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.link, color: Color(0xFFC4B5FD)),
+                title: Text('1. Ambil video dari link'),
+                subtitle: Text('Sumber publik yang dapat diakses dan boleh kamu gunakan.'),
+              ),
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.psychology, color: Color(0xFFC4B5FD)),
+                title: Text('2. Pahami isi film'),
+                subtitle: Text('Gemini menganalisis video lengkap dan urutan ceritanya.'),
+              ),
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.movie_filter, color: Color(0xFFC4B5FD)),
+                title: Text('3. Pilih cuplikan asli'),
+                subtitle: Text('AI menentukan bagian penting secara kronologis.'),
+              ),
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.video_file, color: Color(0xFFC4B5FD)),
+                title: Text('4. Render video recap'),
+                subtitle: Text('FFmpeg menyusun cuplikan menjadi satu file MP4.'),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Catatan: hanya gunakan link video yang kamu miliki atau berhak olah. Video dengan DRM atau akses yang dibatasi tidak akan dibobol.',
+                style: TextStyle(color: Color(0xFF9298AE), fontSize: 12),
               ),
             ],
           ),
