@@ -75,10 +75,10 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _loadConfig() async {
     final p = await SharedPreferences.getInstance();
-    _apiKey.text = p.getString('firebase_api_key') ?? '';
-    _appId.text = p.getString('firebase_app_id') ?? '';
-    _projectId.text = p.getString('firebase_project_id') ?? '';
-    _senderId.text = p.getString('firebase_sender_id') ?? '';
+    _apiKey.text = p.getString('firebase_api_key') ?? _firebaseApiKey;
+    _appId.text = p.getString('firebase_app_id') ?? _firebaseAppId;
+    _projectId.text = p.getString('firebase_project_id') ?? _firebaseProjectId;
+    _senderId.text = p.getString('firebase_sender_id') ?? _firebaseSenderId;
     _debugToken.text = p.getString('firebase_debug_token') ?? '';
     if (mounted) setState(() => _configured = _hasConfig);
   }
