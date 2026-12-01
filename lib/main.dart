@@ -912,74 +912,7 @@ Ketentuan:
                 ),
 
                 const SizedBox(height: 12),
-                FilledButton.tonalIcon(
-                  onPressed: _busy ? null : _createStoryboard,
-                  icon: const Icon(Icons.view_timeline_outlined),
-                  label: const Text('BUAT STORYBOARD 6–10 ADEGAN'),
-                ),
-                if (_scenes.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text('STORYBOARD (${_scenes.length} ADEGAN)', style: const TextStyle(fontWeight: FontWeight.bold)),
-                  ..._scenes.asMap().entries.map((entry) => Card(
-                    child: ListTile(
-                      leading: CircleAvatar(child: Text('${entry.key + 1}')),
-                      title: Text(entry.value.title),
-                      subtitle: Text(entry.value.narration, maxLines: 3, overflow: TextOverflow.ellipsis),
-                    ),
-                  )),
-                  FilledButton.tonalIcon(
-                    onPressed: _busy ? null : _generateSceneVisuals,
-                    icon: const Icon(Icons.auto_awesome),
-                    label: const Text('BUAT VISUAL CGI UNTUK SEMUA ADEGAN'),
-                  ),
-                  if (_sceneImages.isNotEmpty)
-                    Text('${_sceneImages.where((image) => image != null).length}/${_scenes.length} visual selesai'),
-                  if (_sceneImages.any((image) => image != null))
-                    SizedBox(height: 150, child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      children: _sceneImages.whereType<Uint8List>().map((bytes) => Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.memory(bytes, width: 220, fit: BoxFit.cover)),
-                      )).toList(),
-                    )),
-                  FilledButton.icon(
-                    onPressed: _busy ? null : _exportMultiSceneMp4,
-                    icon: const Icon(Icons.movie_creation_outlined),
-                    label: const Text('RENDER VIDEO MULTI-ADEGAN MP4'),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                FilledButton.tonalIcon(
-                  onPressed: _busy ? null : _generateOriginalVisual,
-                  icon: const Icon(Icons.image_outlined),
-                  label: const Text('Buat visual CGI orisinal dengan AI'),
-                ),
-                const Padding(
-                  padding: EdgeInsets.only(top: 6),
-                  child: Text(
-                    'Catatan: pembuatan gambar Nano Banana memerlukan Firebase Blaze (bayar sesuai pemakaian). Jangan aktifkan billing jika ingin tetap tanpa biaya.',
-                    style: TextStyle(color: Color(0xFFFFD28A), fontSize: 11),
-                  ),
-                ),
-                if (_visualBytes != null) ...[
-                  const SizedBox(height: 12),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: Image.memory(_visualBytes!, fit: BoxFit.cover),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  onPressed: _busy ? null : _exportMp4,
-                  icon: const Icon(Icons.video_file_outlined),
-                  label: const Text('RENDER & EKSPOR VIDEO MP4'),
-                ),
-                if (_exportedVideoPath != null)
-                  OutlinedButton.icon(
-                    onPressed: _busy ? null : _shareExportedVideo,
-                    icon: const Icon(Icons.share_outlined),
-                    label: const Text('Bagikan video MP4'),
-                  ),
+
               ],
               const SizedBox(height: 26),
               const Divider(color: Color(0xFF292E42)),
