@@ -883,7 +883,7 @@ Ketentuan:
               const Divider(height: 32),
               const Text('OPSIONAL: NASKAH RECAP DARI TEKS', style: TextStyle(fontWeight: FontWeight.bold)),
 
-                  style: TextStyle(fontWeight: FontWeight.bold)),
+              const Text('Judul film dan sinopsis (opsional)', style: TextStyle(fontWeight: FontWeight.bold)),
               const SizedBox(height: 10),
               TextField(
                 controller: _title,
@@ -908,20 +908,6 @@ Ketentuan:
                 style: TextStyle(color: Color(0xFF9298AE), fontSize: 12),
               ),
               const SizedBox(height: 22),
-              const Text('02  PENGATURAN VIDEO',
-                  style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                initialValue: _duration,
-                decoration: const InputDecoration(labelText: 'Durasi target'),
-                items: ['1 menit', '3 menit', '5 menit', '10 menit']
-                    .map((v) => DropdownMenuItem(value: v, child: Text(v)))
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) setState(() => _duration = v);
-                },
-              ),
-              const SizedBox(height: 18),
               FilledButton.icon(
                 onPressed: _busy ? null : _createRecap,
                 icon: _busy
