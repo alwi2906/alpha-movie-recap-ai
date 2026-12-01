@@ -380,12 +380,12 @@ Make a new visual interpretation only.
     });
     try {
       final docs = await getApplicationDocumentsDirectory();
-      final dir = Directory('\${docs.path}/alpha_movie_recap');
+      final dir = Directory('${docs.path}/alpha_movie_recap');
       await dir.create(recursive: true);
       final stamp = DateTime.now().millisecondsSinceEpoch;
-      final imageFile = File('\${dir.path}/recap_\${stamp}.png');
-      final audioFile = File('\${dir.path}/narration_\${stamp}.wav');
-      final outputFile = File('\${dir.path}/ALPHA_RECAP_\${stamp}.mp4');
+      final imageFile = File('${dir.path}/recap_${stamp}.png');
+      final audioFile = File('${dir.path}/narration_${stamp}.wav');
+      final outputFile = File('${dir.path}/ALPHA_RECAP_${stamp}.mp4');
       await imageFile.writeAsBytes(_visualBytes!, flush: true);
       final plain = _script!
           .replaceAll(RegExp(r'[#*_>\[\]()]+'), ' ')
@@ -398,9 +398,9 @@ Make a new visual interpretation only.
       if (!await audioFile.exists() || await audioFile.length() < 44) {
         throw Exception('Suara Bahasa Indonesia belum tersedia atau gagal dibuat.');
       }
-      final imagePath = '"\${imageFile.path}"';
-      final audioPath = '"\${audioFile.path}"';
-      final videoPath = '"\${outputFile.path}"';
+      final imagePath = '"${imageFile.path}"';
+      final audioPath = '"${audioFile.path}"';
+      final videoPath = '"${outputFile.path}"';
       final command = '-y -loop 1 -framerate 30 -i $imagePath -i $audioPath '
           '-vf "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,'
           'zoompan=z=min(zoom+0.0004\\,1.08):d=1:s=1280x720:fps=30,format=yuv420p" '
@@ -629,6 +629,13 @@ Ketentuan:
                   icon: const Icon(Icons.image_outlined),
                   label: const Text('Buat visual CGI orisinal dengan AI'),
                 ),
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Catatan: pembuatan gambar Nano Banana memerlukan Firebase Blaze (bayar sesuai pemakaian). Jangan aktifkan billing jika ingin tetap tanpa biaya.',
+                    style: TextStyle(color: Color(0xFFFFD28A), fontSize: 11),
+                  ),
+                ),
                 if (_visualBytes != null) ...[
                   const SizedBox(height: 12),
                   ClipRRect(
@@ -667,15 +674,15 @@ Ketentuan:
               ),
               const ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.check_circle, color: Colors.greenAccent),
+                leading: Icon(Icons.radio_button_unchecked),
                 title: Text('Original CGI Visual Generator'),
-                subtitle: Text('Gemini Nano Banana 2.1 — gambar orisinal'),
+                subtitle: Text('Gemini Nano Banana 2.1; perlu Firebase Blaze untuk gambar'),
               ),
               const ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(Icons.radio_button_unchecked),
-                title: Text('AI Voice & Video Renderer'),
-                subtitle: Text('Narasi suara dan ekspor video MP4'),
+                title: Text('MP4 Renderer Prototype'),
+                subtitle: Text('Satu visual + narasi TTS; multi-scene masih dikembangkan'),
               ),
             ],
           ),
