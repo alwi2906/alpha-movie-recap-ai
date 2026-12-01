@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:firebase_ai/firebase_ai.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
@@ -72,6 +73,7 @@ class _HomePageState extends State<HomePage> {
 
   String _duration = '5 menit';
   String? _script;
+  Uint8List? _visualBytes;
   String? _error;
   bool _busy = false;
   bool _configured = false;
@@ -279,6 +281,49 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _generateOriginalVisual() async {
+    if (_script == null || _script!.trim().isEmpty) {
+      setState(() => _error = 'Buat naskah recap terlebih dahulu.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+      _visualBytes = null;
+    });
+    try {
+      await _connectFirebase();
+      final model = FirebaseAI.googleAI().generativeModel(
+        model: 'gemini-nano-banana-2.1',
+        generationConfig: GenerationConfig(
+          responseModalities: [ResponseModalities.text, ResponseModalities.image],
+        ),
+      );
+      final prompt = '''
+Create one original cinematic illustration for a movie recap video.
+Movie title: ${_title.text.trim()}
+Story notes: ${_notes.text.trim()}
+Recap direction: ${_script!.substring(0, min(_script!.length, 3500))}
+Style: high-quality original CGI-inspired 3D animation, dramatic cinematic lighting,
+detailed environment, expressive fictional characters, 16:9 landscape composition.
+Do not recreate actors, copyrighted movie frames, logos, posters, or existing characters.
+Make a new visual interpretation only.
+''';
+      final response = await model.generateContent([Content.text(prompt)]);
+      final images = response.inlineDataParts;
+      if (images.isEmpty) {
+        throw Exception('Model gambar tidak mengembalikan gambar. Periksa akses model dan kuota Gemini.');
+      }
+      if (mounted) setState(() => _visualBytes = images.first.data);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = 'Pembuatan visual gagal: ${e.toString().replaceFirst('Exception: ', '')}');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _playNarration() async {
     final text = _script;
     if (text == null || text.trim().isEmpty) return;
@@ -324,12 +369,13 @@ class _HomePageState extends State<HomePage> {
       _busy = true;
       _error = null;
       _script = null;
+      _visualBytes = null;
     });
     try {
       await _connectFirebase();
       final model =
           FirebaseAI.googleAI(useLimitedUseAppCheckTokens: true)
-              .generativeModel(model: 'gemini-3.5-flash');
+              .generativeModel(model: 'gemini-3.8-flash');
       final notes = _notes.text.trim().isEmpty
           ? 'Belum ada sinopsis. Jangan mengarang detail plot spesifik yang tidak dapat dipastikan dari informasi yang diberikan.'
           : _notes.text.trim();
@@ -497,6 +543,19 @@ Ketentuan:
                     ),
                   ],
                 ),
+                const SizedBox(height: 12),
+                FilledButton.tonalIcon(
+                  onPressed: _busy ? null : _generateOriginalVisual,
+                  icon: const Icon(Icons.image_outlined),
+                  label: const Text('Buat visual CGI orisinal dengan AI'),
+                ),
+                if (_visualBytes != null) ...[
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: Image.memory(_visualBytes!, fit: BoxFit.cover),
+                  ),
+                ],
               ],
               const SizedBox(height: 26),
               const Divider(color: Color(0xFF292E42)),
@@ -516,9 +575,9 @@ Ketentuan:
               ),
               const ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.radio_button_unchecked),
-                title: Text('Original Visual Generator'),
-                subtitle: Text('Ilustrasi dan adegan visual orisinal'),
+                leading: Icon(Icons.check_circle, color: Colors.greenAccent),
+                title: Text('Original CGI Visual Generator'),
+                subtitle: Text('Gemini Nano Banana 2.1 — gambar orisinal'),
               ),
               const ListTile(
                 contentPadding: EdgeInsets.zero,
