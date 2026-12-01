@@ -1,10 +1,16 @@
-import 'dart:convert';
+import 'dart:math';
 
+import 'package:firebase_ai/firebase_ai.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-void main() => runApp(const AlphaMovieRecapApp());
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const AlphaMovieRecapApp());
+}
 
 class AlphaMovieRecapApp extends StatelessWidget {
   const AlphaMovieRecapApp({super.key});
@@ -33,10 +39,6 @@ class AlphaMovieRecapApp extends StatelessWidget {
               borderRadius: BorderRadius.circular(14),
               borderSide: const BorderSide(color: Color(0xFF292E42)),
             ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: Color(0xFF9B7BFF)),
-            ),
           ),
         ),
         home: const HomePage(),
@@ -52,75 +54,209 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final _title = TextEditingController();
   final _notes = TextEditingController();
-  final _server = TextEditingController();
+  final _apiKey = TextEditingController();
+  final _appId = TextEditingController();
+  final _projectId = TextEditingController();
+  final _senderId = TextEditingController();
+  final _debugToken = TextEditingController();
+
   String _duration = '5 menit';
   String? _script;
   String? _error;
   bool _busy = false;
-  bool _serverReady = false;
+  bool _configured = false;
+  bool _appCheckActivated = false;
 
   @override
   void initState() {
     super.initState();
-    _loadServer();
+    _loadConfig();
   }
 
-  Future<void> _loadServer() async {
-    final prefs = await SharedPreferences.getInstance();
-    final value = prefs.getString('api_base_url') ?? '';
-    if (!mounted) return;
-    _server.text = value;
-    setState(() => _serverReady = value.isNotEmpty);
+  Future<void> _loadConfig() async {
+    final p = await SharedPreferences.getInstance();
+    _apiKey.text = p.getString('firebase_api_key') ?? '';
+    _appId.text = p.getString('firebase_app_id') ?? '';
+    _projectId.text = p.getString('firebase_project_id') ?? '';
+    _senderId.text = p.getString('firebase_sender_id') ?? '';
+    _debugToken.text = p.getString('firebase_debug_token') ?? '';
+    if (mounted) setState(() => _configured = _hasConfig);
   }
+
+  bool get _hasConfig =>
+      _apiKey.text.trim().isNotEmpty &&
+      _appId.text.trim().isNotEmpty &&
+      _projectId.text.trim().isNotEmpty &&
+      _senderId.text.trim().isNotEmpty &&
+      _debugToken.text.trim().isNotEmpty;
 
   @override
   void dispose() {
     _title.dispose();
     _notes.dispose();
-    _server.dispose();
+    _apiKey.dispose();
+    _appId.dispose();
+    _projectId.dispose();
+    _senderId.dispose();
+    _debugToken.dispose();
     super.dispose();
   }
 
-  Future<void> _saveServer() async {
-    final prefs = await SharedPreferences.getInstance();
-    final value = _server.text.trim().replaceFirst(RegExp(r'/+$'), '');
-    await prefs.setString('api_base_url', value);
+  String _newToken() {
+    final random = Random.secure();
+    return List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
+  }
+
+  Future<void> _configure() async {
+    final p = await SharedPreferences.getInstance();
+    _apiKey.text = p.getString('firebase_api_key') ?? '';
+    _appId.text = p.getString('firebase_app_id') ?? '';
+    _projectId.text = p.getString('firebase_project_id') ?? '';
+    _senderId.text = p.getString('firebase_sender_id') ?? '';
+    _debugToken.text = p.getString('firebase_debug_token') ?? '';
     if (!mounted) return;
-    setState(() => _serverReady = value.isNotEmpty);
-    Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Alamat server disimpan di perangkat.')),
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          title: const Text('Pengaturan Firebase'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Isi data dari Firebase Console > Project settings > Your apps. '
+                    'Data ini disimpan di perangkat, bukan di GitHub.',
+                    style: TextStyle(fontSize: 12, color: Color(0xFFB7B9C8)),
+                  ),
+                  const SizedBox(height: 12),
+                  _field(_apiKey, 'Firebase API Key'),
+                  _field(_appId, 'Firebase App ID'),
+                  _field(_projectId, 'Project ID'),
+                  _field(_senderId, 'Messaging Sender ID'),
+                  const SizedBox(height: 12),
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('APP CHECK DEBUG TOKEN',
+                        style: TextStyle(
+                            color: Color(0xFFC4B5FD),
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold)),
+                  ),
+                  TextField(
+                    controller: _debugToken,
+                    decoration: const InputDecoration(
+                        hintText: 'Token pengujian pribadi'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      _debugToken.text = _newToken();
+                      refresh(() {});
+                    },
+                    icon: const Icon(Icons.key),
+                    label: const Text('Buat token pengujian'),
+                  ),
+                  if (_debugToken.text.isNotEmpty) ...[
+                    SelectableText(_debugToken.text,
+                        style: const TextStyle(fontSize: 11)),
+                    TextButton.icon(
+                      onPressed: () => Clipboard.setData(
+                          ClipboardData(text: _debugToken.text)),
+                      icon: const Icon(Icons.copy, size: 16),
+                      label: const Text('Salin token'),
+                    ),
+                  ],
+                  const Text(
+                    'Daftarkan token ini di Firebase Console > App Check > Apps > Manage debug tokens. '
+                    'Token debug hanya untuk pengujian, jangan bagikan atau gunakan untuk rilis publik.',
+                    style: TextStyle(fontSize: 11, color: Color(0xFFB7B9C8)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Batal')),
+            FilledButton(
+              onPressed: () async {
+                final prefs = await SharedPreferences.getInstance();
+                await prefs.setString('firebase_api_key', _apiKey.text.trim());
+                await prefs.setString('firebase_app_id', _appId.text.trim());
+                await prefs.setString(
+                    'firebase_project_id', _projectId.text.trim());
+                await prefs.setString(
+                    'firebase_sender_id', _senderId.text.trim());
+                await prefs.setString(
+                    'firebase_debug_token', _debugToken.text.trim());
+                if (!mounted) return;
+                setState(() => _configured = _hasConfig);
+                Navigator.pop(dialogContext);
+                ScaffoldMessenger.of(this.context).showSnackBar(
+                  const SnackBar(
+                      content: Text('Konfigurasi disimpan di perangkat.')),
+                );
+              },
+              child: const Text('Simpan'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
-  Future<void> _configureServer() async {
-    _server.text = (await SharedPreferences.getInstance())
-        .getString('api_base_url') ?? '';
-    if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Koneksi AI'),
-        content: TextField(
-          controller: _server,
-          keyboardType: TextInputType.url,
-          decoration: const InputDecoration(
-            labelText: 'URL server API',
-            hintText: 'https://alamat-server.onrender.com',
-          ),
+  Widget _field(TextEditingController c, String label) => Padding(
+        padding: const EdgeInsets.only(bottom: 9),
+        child: TextField(
+          controller: c,
+          autocorrect: false,
+          decoration: InputDecoration(labelText: label),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: _saveServer,
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
-    );
+      );
+
+  Future<void> _connectFirebase() async {
+    final p = await SharedPreferences.getInstance();
+    final apiKey = p.getString('firebase_api_key') ?? '';
+    final appId = p.getString('firebase_app_id') ?? '';
+    final projectId = p.getString('firebase_project_id') ?? '';
+    final senderId = p.getString('firebase_sender_id') ?? '';
+    final token = p.getString('firebase_debug_token') ?? '';
+
+    if ([apiKey, appId, projectId, senderId, token]
+        .any((v) => v.trim().isEmpty)) {
+      throw Exception('Konfigurasi Firebase belum lengkap. Buka Pengaturan.');
+    }
+
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(
+        options: FirebaseOptions(
+          apiKey: apiKey,
+          appId: appId,
+          messagingSenderId: senderId,
+          projectId: projectId,
+        ),
+      );
+    } else {
+      final options = Firebase.app().options;
+      if (options.apiKey != apiKey ||
+          options.appId != appId ||
+          options.projectId != projectId ||
+          options.messagingSenderId != senderId) {
+        throw Exception(
+            'Konfigurasi Firebase berubah. Tutup lalu buka kembali aplikasi.');
+      }
+    }
+
+    if (!_appCheckActivated) {
+      await FirebaseAppCheck.instance.activate(
+        providerAndroid: AndroidDebugProvider(debugToken: token),
+      );
+      _appCheckActivated = true;
+    }
   }
 
   Future<void> _createRecap() async {
@@ -129,41 +265,42 @@ class _HomePageState extends State<HomePage> {
       setState(() => _error = 'Masukkan judul film terlebih dahulu.');
       return;
     }
-    final prefs = await SharedPreferences.getInstance();
-    final base = (prefs.getString('api_base_url') ?? '')
-        .replaceFirst(RegExp(r'/+$'), '');
-    if (base.isEmpty) {
-      setState(() => _error =
-          'Server AI belum diatur. Buka ikon pengaturan untuk memasukkan URL server.');
-      return;
-    }
     setState(() {
       _busy = true;
       _error = null;
       _script = null;
     });
     try {
-      final response = await http
-          .post(
-            Uri.parse('$base/api/recap'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'title': title,
-              'notes': _notes.text.trim(),
-              'duration': _duration,
-              'language': 'Bahasa Indonesia',
-            }),
-          )
-          .timeout(const Duration(seconds: 100));
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw Exception(data['detail'] ?? 'Server AI mengalami kesalahan.');
-      }
-      if (!mounted) return;
-      setState(() => _script = data['script'] as String? ?? '');
+      await _connectFirebase();
+      final model =
+          FirebaseAI.googleAI().generativeModel(model: 'gemini-3.8-flash');
+      final notes = _notes.text.trim().isEmpty
+          ? 'Belum ada sinopsis. Jangan mengarang detail plot spesifik yang tidak dapat dipastikan dari informasi yang diberikan.'
+          : _notes.text.trim();
+      final prompt = '''
+Kamu adalah penulis naskah recap film profesional.
+Buat naskah recap orisinal dalam Bahasa Indonesia untuk video berdurasi $_duration.
+
+Judul film: $title
+Sinopsis atau catatan pengguna:
+$notes
+
+Ketentuan:
+- Narasi runtut, menarik, mudah dibacakan, dan sesuai durasi.
+- Awali dengan hook, lanjutkan konteks, konflik, perkembangan, klimaks, dan penutup.
+- Jangan menyalin dialog, subtitle, atau naskah film.
+- Jangan mengarang detail plot yang tidak didukung bahan pengguna.
+- Sertakan arahan visual orisinal per bagian, bukan instruksi mengambil cuplikan film.
+- Berikan hasil dengan heading yang jelas.
+''';
+      final response = await model.generateContent([Content.text(prompt)]);
+      final result = response.text?.trim() ?? '';
+      if (result.isEmpty) throw Exception('Gemini tidak mengembalikan naskah.');
+      if (mounted) setState(() => _script = result);
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      if (mounted) {
+        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -173,20 +310,19 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
           title: const Text('ALPHA MOVIE RECAP AI',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800,
-                  letterSpacing: 1.1)),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           actions: [
             IconButton(
-              tooltip: 'Pengaturan server AI',
-              onPressed: _configureServer,
+              tooltip: 'Pengaturan Firebase',
+              onPressed: _configure,
               icon: Icon(Icons.settings,
-                  color: _serverReady ? Colors.greenAccent : null),
-            ),
+                  color: _configured ? Colors.greenAccent : null),
+            )
           ],
         ),
         body: SafeArea(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+            padding: const EdgeInsets.all(20),
             children: [
               Container(
                 padding: const EdgeInsets.all(22),
@@ -194,73 +330,59 @@ class _HomePageState extends State<HomePage> {
                   borderRadius: BorderRadius.circular(22),
                   gradient: const LinearGradient(
                     colors: [Color(0xFF30205F), Color(0xFF151827)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
                   ),
                   border: Border.all(color: const Color(0xFF514080)),
                 ),
                 child: const Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.movie_creation_outlined, size: 34,
-                        color: Color(0xFFC4B5FD)),
-                    SizedBox(height: 18),
+                    Icon(Icons.movie_creation_outlined,
+                        size: 34, color: Color(0xFFC4B5FD)),
+                    SizedBox(height: 16),
                     Text('CERITAKAN FILM DENGAN CARA BARU',
-                        style: TextStyle(fontSize: 22,
-                            fontWeight: FontWeight.w900, height: 1.15)),
+                        style: TextStyle(
+                            fontSize: 22, fontWeight: FontWeight.w900)),
                     SizedBox(height: 8),
                     Text(
-                      'Buat naskah recap berbahasa Indonesia dengan bantuan AI.',
-                      style: TextStyle(color: Color(0xFFC6C8D3), height: 1.45),
+                      'Buat naskah recap berbahasa Indonesia dengan Gemini AI.',
+                      style: TextStyle(color: Color(0xFFC6C8D3)),
                     ),
-                    SizedBox(height: 16),
-                    Row(children: [
-                      _FeatureChip(icon: Icons.auto_awesome, label: 'Gemini AI'),
-                      SizedBox(width: 8),
-                      _FeatureChip(icon: Icons.movie_filter, label: 'Movie studio'),
-                    ]),
                   ],
                 ),
               ),
-              const SizedBox(height: 26),
-              const _SectionTitle(number: '01', title: 'SUMBER CERITA'),
-              const SizedBox(height: 12),
+              const SizedBox(height: 24),
+              const Text('01  SUMBER CERITA',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 10),
               TextField(
                 controller: _title,
-                textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
-                  labelText: 'Judul film',
-                  hintText: 'Masukkan judul film',
-                  prefixIcon: Icon(Icons.movie_outlined),
-                ),
+                    labelText: 'Judul film',
+                    prefixIcon: Icon(Icons.movie_outlined)),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               TextField(
                 controller: _notes,
                 minLines: 4,
                 maxLines: 7,
                 decoration: const InputDecoration(
                   labelText: 'Sinopsis, catatan, atau alur cerita',
-                  hintText: 'Masukkan ringkasan atau informasi cerita yang kamu miliki...',
                   alignLabelWithHint: true,
                   prefixIcon: Icon(Icons.notes),
                 ),
               ),
               const SizedBox(height: 8),
               const Text(
-                'Gunakan sinopsis atau materi yang boleh kamu gunakan. '
-                'Aplikasi tidak mengambil atau mengunduh film dari situs lain.',
+                'Gunakan materi yang boleh kamu gunakan. Aplikasi tidak mengunduh film dari situs lain.',
                 style: TextStyle(color: Color(0xFF9298AE), fontSize: 12),
               ),
-              const SizedBox(height: 24),
-              const _SectionTitle(number: '02', title: 'PENGATURAN VIDEO'),
-              const SizedBox(height: 12),
+              const SizedBox(height: 22),
+              const Text('02  PENGATURAN VIDEO',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 10),
               DropdownButtonFormField<String>(
                 initialValue: _duration,
-                decoration: const InputDecoration(
-                  labelText: 'Durasi target',
-                  prefixIcon: Icon(Icons.timer_outlined),
-                ),
+                decoration: const InputDecoration(labelText: 'Durasi target'),
                 items: ['1 menit', '3 menit', '5 menit', '10 menit']
                     .map((v) => DropdownMenuItem(value: v, child: Text(v)))
                     .toList(),
@@ -268,135 +390,71 @@ class _HomePageState extends State<HomePage> {
                   if (v != null) setState(() => _duration = v);
                 },
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
               FilledButton.icon(
                 onPressed: _busy ? null : _createRecap,
                 icon: _busy
-                    ? const SizedBox(width: 18, height: 18,
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
                         child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.auto_awesome),
                 label: Text(_busy ? 'AI SEDANG MENULIS...' : 'BUAT NASKAH DENGAN AI'),
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(54),
                   backgroundColor: const Color(0xFF7654DB),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(15)),
                 ),
               ),
               if (_error != null) ...[
                 const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF3A2029),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(_error!,
-                      style: const TextStyle(color: Color(0xFFFFB9B9))),
-                ),
+                Text(_error!,
+                    style: const TextStyle(color: Color(0xFFFFB9B9))),
               ],
               if (_script != null) ...[
-                const SizedBox(height: 26),
-                const _SectionTitle(number: '03', title: 'NASKAH RECAP AI'),
-                const SizedBox(height: 12),
+                const SizedBox(height: 24),
+                const Text('03  NASKAH RECAP AI',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 10),
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     color: const Color(0xFF151827),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFF343A52)),
                   ),
                   child: SelectableText(_script!,
                       style: const TextStyle(height: 1.6, fontSize: 13)),
                 ),
-                const SizedBox(height: 10),
                 OutlinedButton.icon(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text(
-                          'Pilih dan salin teks naskah di atas.')),
-                    );
-                  },
+                  onPressed: () =>
+                      Clipboard.setData(ClipboardData(text: _script!)),
                   icon: const Icon(Icons.copy),
-                  label: const Text('Naskah dapat dipilih dan disalin'),
+                  label: const Text('Salin naskah'),
                 ),
               ],
-              const SizedBox(height: 28),
+              const SizedBox(height: 26),
               const Divider(color: Color(0xFF292E42)),
               const Text('TAHAP PENGEMBANGAN',
-                  style: TextStyle(fontWeight: FontWeight.w800,
-                      letterSpacing: 1)),
-              const SizedBox(height: 10),
-              const _RoadmapItem(icon: Icons.edit_note,
-                  title: 'AI Script Generator',
-                  subtitle: 'Naskah recap melalui Gemini API.', done: true),
-              const _RoadmapItem(icon: Icons.image_outlined,
-                  title: 'Original Visual Generator',
-                  subtitle: 'Ilustrasi dan adegan visual orisinal.', done: false),
-              const _RoadmapItem(icon: Icons.record_voice_over_outlined,
-                  title: 'AI Voice & Video Renderer',
-                  subtitle: 'Narasi suara dan ekspor video MP4.', done: false),
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.check_circle, color: Colors.greenAccent),
+                title: Text('AI Script Generator'),
+                subtitle: Text('Firebase AI Logic + Gemini 3.8 Flash'),
+              ),
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.radio_button_unchecked),
+                title: Text('Original Visual Generator'),
+                subtitle: Text('Ilustrasi dan adegan visual orisinal'),
+              ),
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.radio_button_unchecked),
+                title: Text('AI Voice & Video Renderer'),
+                subtitle: Text('Narasi suara dan ekspor video MP4'),
+              ),
             ],
           ),
         ),
-      );
-}
-
-class _FeatureChip extends StatelessWidget {
-  const _FeatureChip({required this.icon, required this.label});
-  final IconData icon;
-  final String label;
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: .10),
-          borderRadius: BorderRadius.circular(30),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 14, color: const Color(0xFFD6CCFF)),
-          const SizedBox(width: 5),
-          Text(label, style: const TextStyle(fontSize: 11,
-              fontWeight: FontWeight.w600)),
-        ]),
-      );
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.number, required this.title});
-  final String number;
-  final String title;
-  @override
-  Widget build(BuildContext context) => Row(children: [
-        Text(number, style: const TextStyle(color: Color(0xFFB49AFF),
-            fontWeight: FontWeight.w900)),
-        const SizedBox(width: 10),
-        Text(title, style: const TextStyle(fontSize: 14,
-            fontWeight: FontWeight.w800, letterSpacing: .6)),
-      ]);
-}
-
-class _RoadmapItem extends StatelessWidget {
-  const _RoadmapItem({required this.icon, required this.title,
-    required this.subtitle, required this.done});
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final bool done;
-  @override
-  Widget build(BuildContext context) => ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: CircleAvatar(
-          backgroundColor: const Color(0xFF25213D),
-          child: Icon(icon, color: const Color(0xFFC4B5FD), size: 20),
-        ),
-        title: Text(title, style: const TextStyle(fontSize: 13,
-            fontWeight: FontWeight.w700)),
-        subtitle: Text(subtitle, style: const TextStyle(fontSize: 11,
-            color: Color(0xFF9298AE))),
-        trailing: Icon(done ? Icons.check_circle : Icons.radio_button_unchecked,
-            color: done ? Colors.greenAccent : const Color(0xFF737990),
-            size: 19),
       );
 }
