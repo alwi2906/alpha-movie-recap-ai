@@ -1,12 +1,16 @@
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:firebase_ai/firebase_ai.dart';
+import 'package:ffmpeg_kit_flutter_new_full/ffmpeg_kit.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -78,6 +82,7 @@ class _HomePageState extends State<HomePage> {
   bool _busy = false;
   bool _configured = false;
   bool _appCheckActivated = false;
+  String? _exportedVideoPath;
 
   @override
   void initState() {
@@ -359,6 +364,81 @@ Make a new visual interpretation only.
     if (mounted) setState(() => _speaking = false);
   }
 
+  Future<void> _exportMp4() async {
+    if (_script == null || _script!.trim().isEmpty) {
+      setState(() => _error = 'Buat naskah recap terlebih dahulu.');
+      return;
+    }
+    if (_visualBytes == null || _visualBytes!.isEmpty) {
+      setState(() => _error = 'Buat visual CGI orisinal terlebih dahulu.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+      _exportedVideoPath = null;
+    });
+    try {
+      final docs = await getApplicationDocumentsDirectory();
+      final dir = Directory('\${docs.path}/alpha_movie_recap');
+      await dir.create(recursive: true);
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final imageFile = File('\${dir.path}/recap_\${stamp}.png');
+      final audioFile = File('\${dir.path}/narration_\${stamp}.wav');
+      final outputFile = File('\${dir.path}/ALPHA_RECAP_\${stamp}.mp4');
+      await imageFile.writeAsBytes(_visualBytes!, flush: true);
+      final plain = _script!
+          .replaceAll(RegExp(r'[#*_>\[\]()]+'), ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+      await _tts.setLanguage('id-ID');
+      await _tts.setSpeechRate(0.48);
+      await _tts.setPitch(1.0);
+      await _tts.synthesizeToFile(plain, audioFile.path, true);
+      if (!await audioFile.exists() || await audioFile.length() < 44) {
+        throw Exception('Suara Bahasa Indonesia belum tersedia atau gagal dibuat.');
+      }
+      final imagePath = '"\${imageFile.path}"';
+      final audioPath = '"\${audioFile.path}"';
+      final videoPath = '"\${outputFile.path}"';
+      final command = '-y -loop 1 -framerate 30 -i $imagePath -i $audioPath '
+          '-vf "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,'
+          'zoompan=z=min(zoom+0.0004\\,1.08):d=1:s=1280x720:fps=30,format=yuv420p" '
+          '-c:v mpeg4 -q:v 4 -c:a aac -b:a 128k -shortest -movflags +faststart $videoPath';
+      final session = await FFmpegKit.execute(command);
+      final code = await session.getReturnCode();
+      if (!ReturnCode.isSuccess(code) ||
+          !await outputFile.exists() ||
+          await outputFile.length() == 0) {
+        throw Exception('FFmpeg tidak berhasil membuat video MP4.');
+      }
+      if (!mounted) return;
+      setState(() => _exportedVideoPath = outputFile.path);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Video MP4 berhasil dibuat.')),
+      );
+      await _shareExportedVideo();
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = 'Ekspor MP4 gagal: $e');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _shareExportedVideo() async {
+    final path = _exportedVideoPath;
+    if (path == null || !await File(path).exists()) return;
+    await SharePlus.instance.share(
+      ShareParams(
+        title: 'ALPHA MOVIE RECAP AI',
+        text: 'Video recap dibuat dengan ALPHA MOVIE RECAP AI.',
+        files: [XFile(path, mimeType: 'video/mp4')],
+      ),
+    );
+  }
+
   Future<void> _createRecap() async {
     final title = _title.text.trim();
     if (title.isEmpty) {
@@ -556,6 +636,18 @@ Ketentuan:
                     child: Image.memory(_visualBytes!, fit: BoxFit.cover),
                   ),
                 ],
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: _busy ? null : _exportMp4,
+                  icon: const Icon(Icons.video_file_outlined),
+                  label: const Text('RENDER & EKSPOR VIDEO MP4'),
+                ),
+                if (_exportedVideoPath != null)
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _shareExportedVideo,
+                    icon: const Icon(Icons.share_outlined),
+                    label: const Text('Bagikan video MP4'),
+                  ),
               ],
               const SizedBox(height: 26),
               const Divider(color: Color(0xFF292E42)),
