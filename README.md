@@ -19,13 +19,13 @@ Flutter Android app for creating original movie-recap scripts with Gemini throug
 
    `com.alphacgiai.alpha_movie_recap_ai`
 
-5. From **Project settings > Your apps**, copy the Firebase Android app's API key, App ID, Project ID, and Messaging Sender ID.
+5. The registered Firebase Android app configuration is prefilled in the app (API key, App ID, Project ID, and Messaging Sender ID).
 6. In **App Check > Apps**, open the Android app's debug-token management.
 7. In ALPHA MOVIE RECAP AI, open Settings, generate an App Check debug token, copy it, and register it in Firebase Console.
-8. Enter the four Firebase configuration values and the registered debug token in the app, then save.
+8. Save the registered debug token in the app settings.
 9. Generate a recap script.
 
-The app uses `gemini-3.8-flash` through Firebase AI Logic. The Firebase configuration is not a Gemini API key. Do not commit App Check debug tokens or other secrets to the repository. Debug tokens are for private testing only; before public distribution, switch to Play Integrity App Check and remove debug-token support.
+The app uses the Gemini Flash model configured in `lib/main.dart` through Firebase AI Logic. The Firebase configuration is not a Gemini API key. Do not commit App Check debug tokens or other secrets to the repository. Debug tokens are for private testing only; before public distribution, switch to Play Integrity App Check and remove debug-token support.
 
 ## Build Android APK
 
