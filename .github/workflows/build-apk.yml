@@ -31,6 +31,23 @@ jobs:
       - name: Generate Android platform
         run: flutter create --platforms=android --project-name=alpha_movie_recap_ai --org=com.alphacgiai .
 
+      - name: Configure Android text-to-speech service
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          path = Path('android/app/src/main/AndroidManifest.xml')
+          content = path.read_text()
+          if 'android.intent.action.TTS_SERVICE' not in content:
+              content = re.sub(r'(<manifest\\b[^>]*>)', r'''\\1
+              <queries>
+                  <intent>
+                      <action android:name="android.intent.action.TTS_SERVICE" />
+                  </intent>
+              </queries>''', content, count=1)
+              path.write_text(content)
+          PY
+
       - name: Install dependencies
         run: flutter pub get
 
