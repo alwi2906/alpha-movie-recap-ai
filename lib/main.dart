@@ -5,6 +5,7 @@ import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -66,6 +67,8 @@ class _HomePageState extends State<HomePage> {
   final _projectId = TextEditingController();
   final _senderId = TextEditingController();
   final _debugToken = TextEditingController();
+  final FlutterTts _tts = FlutterTts();
+  bool _speaking = false;
 
   String _duration = '5 menit';
   String? _script;
@@ -78,6 +81,15 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _loadConfig();
+    _tts.setCompletionHandler(() {
+      if (mounted) setState(() => _speaking = false);
+    });
+    _tts.setCancelHandler((_) {
+      if (mounted) setState(() => _speaking = false);
+    });
+    _tts.setErrorHandler((_) {
+      if (mounted) setState(() => _speaking = false);
+    });
   }
 
   Future<void> _loadConfig() async {
@@ -106,6 +118,7 @@ class _HomePageState extends State<HomePage> {
     _projectId.dispose();
     _senderId.dispose();
     _debugToken.dispose();
+    _tts.stop();
     super.dispose();
   }
 
@@ -264,6 +277,41 @@ class _HomePageState extends State<HomePage> {
       );
       _appCheckActivated = true;
     }
+  }
+
+  Future<void> _playNarration() async {
+    final text = _script;
+    if (text == null || text.trim().isEmpty) return;
+    try {
+      await _tts.stop();
+      await _tts.setLanguage('id-ID');
+      await _tts.setSpeechRate(0.48);
+      await _tts.setPitch(1.0);
+      await _tts.awaitSpeakCompletion(true);
+      final plainText = text
+          .replaceAll(RegExp(r'[#*_>\[\]()]'), ' ')
+          .replaceAll(RegExp(r'\\s+'), ' ')
+          .trim();
+      if (mounted) setState(() => _speaking = true);
+      final result = await _tts.speak(plainText);
+      if (result != 1 && mounted) {
+        setState(() => _speaking = false);
+        throw Exception('Mesin suara Android tidak dapat memulai narasi.');
+      }
+      if (mounted) setState(() => _speaking = false);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _speaking = false;
+          _error = 'Suara narasi gagal: $e';
+        });
+      }
+    }
+  }
+
+  Future<void> _stopNarration() async {
+    await _tts.stop();
+    if (mounted) setState(() => _speaking = false);
   }
 
   Future<void> _createRecap() async {
@@ -432,11 +480,22 @@ Ketentuan:
                   child: SelectableText(_script!,
                       style: const TextStyle(height: 1.6, fontSize: 13)),
                 ),
-                OutlinedButton.icon(
-                  onPressed: () =>
-                      Clipboard.setData(ClipboardData(text: _script!)),
-                  icon: const Icon(Icons.copy),
-                  label: const Text('Salin naskah'),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () => Clipboard.setData(
+                          ClipboardData(text: _script!)),
+                      icon: const Icon(Icons.copy),
+                      label: const Text('Salin naskah'),
+                    ),
+                    FilledButton.tonalIcon(
+                      onPressed: _speaking ? _stopNarration : _playNarration,
+                      icon: Icon(_speaking ? Icons.stop : Icons.volume_up),
+                      label: Text(_speaking ? 'Hentikan suara' : 'Dengarkan narasi'),
+                    ),
+                  ],
                 ),
               ],
               const SizedBox(height: 26),
@@ -447,7 +506,13 @@ Ketentuan:
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(Icons.check_circle, color: Colors.greenAccent),
                 title: Text('AI Script Generator'),
-                subtitle: Text('Firebase AI Logic + Gemini 3.8 Flash'),
+                subtitle: Text('Firebase AI Logic + Gemini (naskah)'),
+              ),
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.check_circle, color: Colors.greenAccent),
+                title: Text('Android Text-to-Speech'),
+                subtitle: Text('Narasi Bahasa Indonesia dari mesin suara perangkat'),
               ),
               const ListTile(
                 contentPadding: EdgeInsets.zero,
