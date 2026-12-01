@@ -273,7 +273,8 @@ class _HomePageState extends State<HomePage> {
     try {
       await _connectFirebase();
       final model =
-          FirebaseAI.googleAI().generativeModel(model: 'gemini-3.8-flash');
+          FirebaseAI.googleAI(useLimitedUseAppCheckTokens: true)
+              .generativeModel(model: 'gemini-3.8-flash');
       final notes = _notes.text.trim().isEmpty
           ? 'Belum ada sinopsis. Jangan mengarang detail plot spesifik yang tidak dapat dipastikan dari informasi yang diberikan.'
           : _notes.text.trim();
