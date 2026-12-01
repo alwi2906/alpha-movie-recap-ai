@@ -1,28 +1,36 @@
 # ALPHA MOVIE RECAP AI
 
-Flutter Android app for turning a user-provided movie file into a shorter recap video.
+Android app and API for creating a short MP4 recap from a user-provided video link.
 
-## Movie recap pipeline
+## Intended flow
 
-1. Select a video file stored on the Android device.
-2. FFmpeg detects scene changes and extracts a set of representative frames across the movie.
-3. Gemini Flash analyzes those frames and ranks the most important moments for a recap.
-4. FFmpeg cuts the selected moments from the original movie, retains source audio where available, and joins the clips into an MP4.
-5. Share the exported MP4 from the device.
+1. User pastes a video URL in the Android app.
+2. The API retrieves an accessible, non-DRM source using yt-dlp.
+3. Gemini analyzes the complete uploaded video and returns chronological story-relevant time ranges.
+4. FFmpeg cuts those original sections and joins them into an MP4.
+5. The Android app downloads and shares the finished recap.
 
-The original movie is processed locally for scene detection and editing. Only sampled still frames are sent to Firebase AI Logic / Gemini for scene ranking. Configure Firebase AI Logic and App Check in the app before using AI ranking. Model usage may be subject to Google AI quotas or charges depending on the Firebase/Google AI account; do not enable paid billing without reviewing costs.
+Use only videos you own or are authorized to edit. The service does not bypass DRM, paywalls, login restrictions, or private access controls. Some platforms block automated downloads; those links will fail.
 
-## Current limitations
+## API deployment
 
-- AI ranks sampled frames, not every frame or the complete soundtrack; it can miss plot details that are not visible in sampled images.
-- Output duration is approximate because the editor uses a fixed number of selected scenes and distributes the target duration across those clips.
-- Test with a short MP4 first. Long source videos need device storage and processing time.
-- The app does not download films from third-party sites. Use video files you are authorized to edit.
+The `server/` directory contains a Dockerized FastAPI service with FFmpeg, yt-dlp, and Gemini video analysis.
 
-## Optional text tools
+Deploy with the Render Blueprint in `render.yaml`. Set `GEMINI_API_KEY` in the Render service environment before processing videos. The free Render instance may sleep and has limited memory/CPU; long films may require a paid instance. Do not enable paid resources without reviewing the cost first.
 
-The Gemini script generator remains available as a separate text-based feature.
+API endpoint: `POST /api/recap/from-url`
 
-## Build
+Request JSON:
+```json
+{"video_url":"https://example.com/video.mp4","duration_minutes":5}
+```
 
-GitHub Actions workflow: Build ALPHA MOVIE RECAP AI APK. Download the alpha-movie-recap-ai-apk artifact after a successful run.
+Response: `video/mp4`.
+
+## Android
+
+The app UI accepts a video link and target recap duration. Set the API endpoint at build time with:
+
+```sh
+flutter build apk --release --dart-define=ALPHA_RECAP_API_URL=https://YOUR-RENDER-SERVICE.onrender.com
+```
