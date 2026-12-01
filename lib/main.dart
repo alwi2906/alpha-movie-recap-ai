@@ -820,7 +820,42 @@ Ketentuan:
                 ),
               ),
               const SizedBox(height: 24),
-              const Text('01  SUMBER CERITA',
+              const Text('01  FILE FILM SUMBER', style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _pickMovie,
+                icon: const Icon(Icons.video_library_outlined),
+                label: Text(_movieName ?? 'PILIH FILE FILM DARI PERANGKAT'),
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+              ),
+              if (_moviePath != null)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text('Film diproses secara lokal di perangkat.', style: TextStyle(color: Color(0xFF9CA3AF), fontSize: 12)),
+                ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                initialValue: _duration,
+                decoration: const InputDecoration(labelText: 'Durasi target recap'),
+                items: ['1 menit', '3 menit', '5 menit', '10 menit'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                onChanged: (v) { if (v != null) setState(() => _duration = v); },
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: _busy || _moviePath == null ? null : _makeShortRecapFromMovie,
+                icon: const Icon(Icons.content_cut),
+                label: Text(_busy ? 'MEMPROSES FILM...' : 'POTONG FILM MENJADI RECAP'),
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54), backgroundColor: const Color(0xFF7654DB)),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(_error!, style: const TextStyle(color: Color(0xFFFFB9B9))),
+              ],
+              if (_exportedVideoPath != null)
+                OutlinedButton.icon(onPressed: _busy ? null : _shareExportedVideo, icon: const Icon(Icons.share), label: const Text('BAGIKAN VIDEO RECAP')),
+              const Divider(height: 32),
+              const Text('OPSIONAL: NASKAH RECAP DARI TEKS', style: TextStyle(fontWeight: FontWeight.bold)),
+
                   style: TextStyle(fontWeight: FontWeight.bold)),
               const SizedBox(height: 10),
               TextField(
