@@ -573,13 +573,40 @@ $script
         '5 menit' => 300,
         _ => 600,
       };
-      const clipSeconds = 5.0;
-      final clipCount = (wantedSeconds / clipSeconds).round();
-      final stride = max(1, (times.length / clipCount).floor());
-      final selected = <double>[];
-      for (var i = 0; i < times.length && selected.length < clipCount; i += stride) {
-        selected.add(times[i]);
+      final candidateCount = min(30, times.length);
+      final candidateTimes = <double>[];
+      for (var i = 0; i < candidateCount; i++) {
+        final index = candidateCount == 1 ? 0 : (i * (times.length - 1) / (candidateCount - 1)).round();
+        final value = times[index];
+        if (candidateTimes.isEmpty || candidateTimes.last != value) candidateTimes.add(value);
       }
+      await _connectFirebase();
+      final frameParts = <InlineDataPart>[];
+      final frameTimes = <double>[];
+      for (var i = 0; i < candidateTimes.length; i++) {
+        final frame = File('${dir.path}/frame_${stamp}_$i.jpg');
+        final frameResult = await FFmpegKit.execute('-y -ss ${candidateTimes[i]} -i "$source" -frames:v 1 -vf "scale=384:-2" -q:v 7 "${frame.path}"');
+        final frameCode = await frameResult.getReturnCode();
+        if (ReturnCode.isSuccess(frameCode) && await frame.exists() && await frame.length() > 0) {
+          frameParts.add(InlineDataPart('image/jpeg', await frame.readAsBytes()));
+          frameTimes.add(candidateTimes[i]);
+        }
+      }
+      if (frameParts.length < 3) throw Exception('Tidak cukup frame untuk analisis AI.');
+      final mapping = [for (var i = 0; i < frameTimes.length; i++) '${i + 1}=${frameTimes[i].toStringAsFixed(2)} detik'];
+      final requestedClips = min(24, max(8, (wantedSeconds / 15).round()));
+      final model = FirebaseAI.googleAI(useLimitedUseAppCheckTokens: true).generativeModel(model: 'gemini-3.8-flash');
+      final prompt = TextPart('Kamu editor film profesional. Gambar berikut adalah frame berurutan dari satu film. Urutan indeks dan timestamp: ${mapping.join('; ')}. Pilih tepat $requestedClips indeks yang paling mewakili momen penting cerita, konflik, perubahan situasi, variasi adegan, dan klimaks. Hindari frame berulang atau kosong. Pertahankan urutan waktu asli. Balas HANYA JSON valid: {"selected_indices":[1,4,7]}.');
+      final analysis = await model.generateContent([Content.multi([prompt, ...frameParts])]);
+      final answer = analysis.text?.trim() ?? '';
+      final jsonStart = answer.indexOf('{');
+      final jsonEnd = answer.lastIndexOf('}');
+      if (jsonStart < 0 || jsonEnd <= jsonStart) throw Exception('AI tidak mengembalikan pilihan adegan valid.');
+      final selection = jsonDecode(answer.substring(jsonStart, jsonEnd + 1)) as Map<String, dynamic>;
+      final indices = (selection['selected_indices'] as List<dynamic>? ?? []).map((v) => int.tryParse(v.toString())).whereType<int>().where((v) => v >= 1 && v <= frameParts.length).toSet().toList()..sort();
+      if (indices.length < 3) throw Exception('AI memilih terlalu sedikit adegan. Coba ulangi.');
+      final selected = indices.map((index) => frameTimes[index - 1]).toList();
+      final clipSeconds = wantedSeconds / selected.length;
       final clips = <File>[];
       for (var i = 0; i < selected.length; i++) {
         final start = max(0.0, selected[i] - 1.5);
