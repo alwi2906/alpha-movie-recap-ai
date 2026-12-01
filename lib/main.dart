@@ -9,6 +9,7 @@ import 'package:ffmpeg_kit_flutter_new_full/return_code.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:path_provider/path_provider.dart';
@@ -97,6 +98,9 @@ class _HomePageState extends State<HomePage> {
   final _projectId = TextEditingController();
   final _senderId = TextEditingController();
   final _debugToken = TextEditingController();
+  String? _moviePath;
+  String? _movieName;
+  double? _movieDurationSeconds;
   final FlutterTts _tts = FlutterTts();
   bool _speaking = false;
 
@@ -501,6 +505,112 @@ $script
       await _shareExportedVideo();
     } catch (e) {
       if (mounted) setState(() => _error = 'Ekspor multi-adegan gagal: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+
+  Future<void> _pickMovie() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.video,
+        allowMultiple: false,
+        withData: false,
+      );
+      if (result == null || result.files.single.path == null) return;
+      final picked = result.files.single;
+      final docs = await getApplicationDocumentsDirectory();
+      final dir = Directory('${docs.path}/alpha_movie_recap/source');
+      await dir.create(recursive: true);
+      final ext = picked.extension ?? 'mp4';
+      final destination = File('${dir.path}/source_${DateTime.now().millisecondsSinceEpoch}.$ext');
+      await File(picked.path!).copy(destination.path);
+      if (!mounted) return;
+      setState(() {
+        _moviePath = destination.path;
+        _movieName = picked.name;
+        _script = null;
+        _scenes = [];
+        _sceneImages = [];
+        _exportedVideoPath = null;
+        _error = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Gagal membuka film: $e');
+    }
+  }
+
+  Future<void> _makeShortRecapFromMovie() async {
+    final source = _moviePath;
+    if (source == null || !await File(source).exists()) {
+      setState(() => _error = 'Pilih file film terlebih dahulu.');
+      return;
+    }
+    setState(() { _busy = true; _error = null; _exportedVideoPath = null; });
+    try {
+      final docs = await getApplicationDocumentsDirectory();
+      final dir = Directory('${docs.path}/alpha_movie_recap/cuts');
+      await dir.create(recursive: true);
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      final metadata = File('${dir.path}/scenes_$stamp.txt');
+      final detect = await FFmpegKit.execute(
+        '-y -i "$source" -vf "select=gt(scene\\,0.30),metadata=print:file=${metadata.path}" -an -f null -',
+      );
+      final detectCode = await detect.getReturnCode();
+      if (!ReturnCode.isSuccess(detectCode) || !await metadata.exists()) {
+        throw Exception('Analisis perubahan adegan gagal. Pastikan file video dapat dibaca.');
+      }
+      final raw = await metadata.readAsString();
+      final matches = RegExp(r'pts_time:([0-9]+(?:\\.[0-9]+)?)').allMatches(raw);
+      final times = matches.map((m) => double.parse(m.group(1)!)).toList();
+      if (times.isEmpty) {
+        throw Exception('Tidak ditemukan perubahan adegan yang cukup jelas pada film ini.');
+      }
+      final wantedSeconds = switch (_duration) {
+        '1 menit' => 60,
+        '3 menit' => 180,
+        '5 menit' => 300,
+        _ => 600,
+      };
+      const clipSeconds = 5.0;
+      final clipCount = (wantedSeconds / clipSeconds).round();
+      final stride = max(1, (times.length / clipCount).floor());
+      final selected = <double>[];
+      for (var i = 0; i < times.length && selected.length < clipCount; i += stride) {
+        selected.add(times[i]);
+      }
+      final clips = <File>[];
+      for (var i = 0; i < selected.length; i++) {
+        final start = max(0.0, selected[i] - 1.5);
+        final clip = File('${dir.path}/clip_${stamp}_$i.mp4');
+        final result = await FFmpegKit.execute(
+          '-y -ss $start -i "$source" -t $clipSeconds -map 0:v:0 -map 0:a? -c:v mpeg4 -q:v 4 -c:a aac -b:a 128k -avoid_negative_ts make_zero -movflags +faststart "${clip.path}"',
+        );
+        final code = await result.getReturnCode();
+        if (ReturnCode.isSuccess(code) && await clip.exists() && await clip.length() > 0) {
+          clips.add(clip);
+        }
+      }
+      if (clips.isEmpty) throw Exception('Tidak ada potongan video yang berhasil dibuat.');
+      final concat = File('${dir.path}/concat_$stamp.txt');
+      await concat.writeAsString(clips.map((f) => "file '${f.path}'").join('\\n'));
+      final output = File('${dir.path}/ALPHA_MOVIE_RECAP_$stamp.mp4');
+      final merge = await FFmpegKit.execute(
+        '-y -f concat -safe 0 -i "${concat.path}" -c copy -movflags +faststart "${output.path}"',
+      );
+      final mergeCode = await merge.getReturnCode();
+      if (!ReturnCode.isSuccess(mergeCode) || !await output.exists() || await output.length() == 0) {
+        throw Exception('Penggabungan hasil potongan gagal.');
+      }
+      if (!mounted) return;
+      setState(() => _exportedVideoPath = output.path);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Recap video selesai: ${clips.length} potongan adegan digabungkan.')),
+      );
+      await _shareExportedVideo();
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Pemrosesan film gagal: ${e.toString().replaceFirst('Exception: ', '')}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
