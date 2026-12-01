@@ -52,6 +52,13 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  static const String _firebaseApiKey =
+      'AIzaSyBL--zWEv2W0YA98GAdBDrYSMnZpluYq0c';
+  static const String _firebaseAppId =
+      '1:258326297720:android:6d8d5065aee68a2808c18d';
+  static const String _firebaseProjectId = 'alpha-movie-recap-ai';
+  static const String _firebaseSenderId = '258326297720';
+
   final _title = TextEditingController();
   final _notes = TextEditingController();
   final _apiKey = TextEditingController();
@@ -109,10 +116,10 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _configure() async {
     final p = await SharedPreferences.getInstance();
-    _apiKey.text = p.getString('firebase_api_key') ?? '';
-    _appId.text = p.getString('firebase_app_id') ?? '';
-    _projectId.text = p.getString('firebase_project_id') ?? '';
-    _senderId.text = p.getString('firebase_sender_id') ?? '';
+    _apiKey.text = p.getString('firebase_api_key') ?? _firebaseApiKey;
+    _appId.text = p.getString('firebase_app_id') ?? _firebaseAppId;
+    _projectId.text = p.getString('firebase_project_id') ?? _firebaseProjectId;
+    _senderId.text = p.getString('firebase_sender_id') ?? _firebaseSenderId;
     _debugToken.text = p.getString('firebase_debug_token') ?? '';
     if (!mounted) return;
 
