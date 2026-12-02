@@ -30,12 +30,7 @@ async def run_task(task: str) -> None:
         temperature=0,
     )
 
-    browser = Browser(
-        config=BrowserConfig(
-            headless=headless,
-            disable_security=True,
-        )
-    )
+    browser = Browser(config=BrowserConfig(headless=headless))
 
     try:
         agent = Agent(
