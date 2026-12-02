@@ -6,46 +6,37 @@ An isolated Browser Use workspace inside the existing repository. It does not mo
 
 - Accepts a plain-language browser task.
 - Uses the open-source Browser Use Python library.
-- Drives a local Chromium browser.
-- Uses an Ollama model through Ollama's OpenAI-compatible API.
+- Drives local Chromium inside GitHub Codespaces.
+- Uses a local Ollama model through Ollama's OpenAI-compatible API.
 - Limits each run to 8 steps by default (maximum 12).
 
-## Important cost note
+## Cost and hardware
 
-The Browser Use Python library is MIT-licensed and can be used locally for free. Model inference needs compute. This project is configured for local Ollama, not Browser Use Cloud, so it does not require a Browser Use cloud key or paid browser credits.
+The Browser Use Python library is MIT-licensed and can be used locally for free. Model inference needs compute. This project uses local Ollama and does not require Browser Use Cloud credits or a hosted browser account.
 
-A small GitHub Codespace may not have enough RAM/CPU to run a 7B model. Running Ollama on a separate machine also requires a reachable endpoint; `127.0.0.1` inside Codespaces means the Codespace itself, not your Android phone.
+The default model is `qwen2.5:3b`, which is smaller than a 7B model but still needs memory and CPU. GitHub Codespaces has usage quotas; do not upgrade to a paid machine size just for this experiment.
 
-## Requirements
+## Codespaces setup
 
-- Python 3.11+
-- Ollama running on the same machine/environment as this app
-- A model downloaded in Ollama, e.g. `qwen2.5:7b`
-- Chromium installed by Browser Use
+The repository includes a Dev Container configuration. Open the repository in Codespaces and let its post-create setup install Python dependencies and Chromium.
 
-## Setup
+Then, in the Codespaces terminal, install and start Ollama:
+
+```bash
+curl -fsSL https://ollama.com/install.sh | sh
+ollama serve > /tmp/ollama.log 2>&1 &
+ollama pull qwen2.5:3b
+```
+
+In a second terminal, from the repository root:
 
 ```bash
 cd browser-agent
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-uvx browser-use install
 cp .env.example .env
+python main.py "Open https://example.com and report the page title"
 ```
 
-In another terminal, start Ollama and download the model:
-
-```bash
-ollama serve
-ollama pull qwen2.5:7b
-```
-
-Run a safe public-site test:
-
-```bash
-python main.py "Open https://example.com and report the page heading"
-```
+If `.env` already exists, do not overwrite it; just run the task.
 
 ## Safety
 
@@ -57,4 +48,4 @@ python main.py "Open https://example.com and report the page heading"
 
 ## Current status
 
-The starter code and automated syntax/dependency check are committed. Actual browser execution still needs to be run in a live Python environment with Ollama and Chromium available.
+The starter code, Codespaces configuration, and CI syntax/dependency check are committed. Actual browser execution still needs a live Codespace with Ollama running.
