@@ -1,53 +1,60 @@
 # Alpha Browser Agent
 
-A separate starter workspace for experimenting with Browser Use. It does not modify the Flutter app or the existing movie-recap server.
+An isolated Browser Use workspace inside the existing repository. It does not modify the Flutter app or movie-recap server.
 
-## Design
+## What it does
 
-- Python browser automation using the open-source Browser Use library.
-- Local Ollama model by default (no hosted browser account or API key in this starter).
-- Headless Chromium for container environments such as GitHub Codespaces.
-- A short step limit to reduce accidental actions.
+- Accepts a plain-language browser task.
+- Uses the open-source Browser Use Python library.
+- Drives a local Chromium browser.
+- Uses an Ollama model through Ollama's OpenAI-compatible API.
+- Limits each run to 8 steps by default (maximum 12).
 
-> The Python library is open-source, but local model inference still needs compute. Running Ollama inside a small Codespace may be too resource-intensive. This starter is scaffolded first; test runtime and model availability before relying on it.
+## Important cost note
+
+The Browser Use Python library is MIT-licensed and can be used locally for free. Model inference needs compute. This project is configured for local Ollama, not Browser Use Cloud, so it does not require a Browser Use cloud key or paid browser credits.
+
+A small GitHub Codespace may not have enough RAM/CPU to run a 7B model. Running Ollama on a separate machine also requires a reachable endpoint; `127.0.0.1` inside Codespaces means the Codespace itself, not your Android phone.
 
 ## Requirements
 
 - Python 3.11+
-- Ollama running and reachable from the Python environment
-- A model installed in Ollama, for example `qwen2.5:7b`
+- Ollama running on the same machine/environment as this app
+- A model downloaded in Ollama, e.g. `qwen2.5:7b`
+- Chromium installed by Browser Use
 
-## Setup in a Linux environment
+## Setup
 
 ```bash
 cd browser-agent
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-playwright install chromium
+uvx browser-use install
 cp .env.example .env
 ```
 
-Make sure Ollama is running and the selected model has been downloaded:
+In another terminal, start Ollama and download the model:
 
 ```bash
+ollama serve
 ollama pull qwen2.5:7b
 ```
 
-Then run:
+Run a safe public-site test:
 
 ```bash
-python main.py "Open https://example.com and tell me the page title"
+python main.py "Open https://example.com and report the page heading"
 ```
 
 ## Safety
 
-- Start with public, non-sensitive websites.
-- Do not enter passwords, payment details, recovery codes, or private data.
-- Review the task before running it; the agent may click or submit forms.
-- Respect site terms and access controls. This tool is not for bypassing logins, Wi-Fi security, CAPTCHAs, or other protections.
-- Keep credentials out of Git. The `.env` file is ignored.
+- Test only on public websites that you are allowed to access.
+- Do not provide passwords, payment details, recovery codes, or private information to the agent.
+- Review actions before using the agent for forms, purchases, uploads, or account changes.
+- Respect website terms and access controls. This project is not intended to bypass logins, Wi-Fi security, CAPTCHAs, or other protections.
+- Do not commit your `.env` file or credentials.
 
-## Next step
+## Current status
 
-Confirm the runtime in Codespaces and choose a model that the available CPU/RAM can support. Only then connect a real Google AI Studio session, using a user-controlled login flow.
+The starter code and automated syntax/dependency check are committed. Actual browser execution still needs to be run in a live Python environment with Ollama and Chromium available.
