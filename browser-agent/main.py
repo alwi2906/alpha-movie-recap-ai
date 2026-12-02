@@ -7,7 +7,7 @@ from browser_use import Agent, Browser, ChatOpenAI
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run a Browser Use task with an OpenAI-compatible local model."
+        description="Run a Browser Use task with a local Ollama model."
     )
     parser.add_argument("task", help="A plain-language browser task.")
     return parser.parse_args()
@@ -16,7 +16,7 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     load_dotenv()
 
-    model = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
+    model = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
     base_url = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1")
     max_steps = max(1, min(int(os.getenv("MAX_STEPS", "8")), 12))
 
